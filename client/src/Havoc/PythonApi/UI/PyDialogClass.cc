@@ -238,9 +238,44 @@ PyObject* DialogClass_addCheckbox( PPyDialogClass self, PyObject *args )
     if (is_checked && PyBool_Check(is_checked) && is_checked == Py_True)
         checkbox->setChecked(true);
     self->DialogWindow->layout->addWidget(checkbox);
-    QObject::connect(checkbox, &QCheckBox::clicked, self->DialogWindow->window, [checkbox_callback]() {
-            PyObject_CallFunctionObjArgs(checkbox_callback, nullptr);
-    });
+    // QObject::connect(checkbox, &QCheckBox::clicked, self->DialogWindow->window, [checkbox_callback]() {
+    //         PyObject_CallFunctionObjArgs(checkbox_callback, nullptr);
+    // });
+
+
+    Py_INCREF(checkbox_callback);
+
+    QObject::connect(
+        checkbox,
+        &QCheckBox::clicked,
+        checkbox,
+        [checkbox_callback]() {
+            PyGILState_STATE gil = PyGILState_Ensure();
+
+            PyObject* result = PyObject_CallFunctionObjArgs(
+                checkbox_callback, nullptr
+            );
+
+            if (!result)
+                PyErr_Print();
+            else
+                Py_DECREF(result);
+
+            PyGILState_Release(gil);
+        }
+    );
+
+    QObject::connect(
+        checkbox,
+        &QObject::destroyed,
+        [checkbox_callback]() {
+            PyGILState_STATE gil = PyGILState_Ensure();
+
+            Py_DECREF(checkbox_callback);
+
+            PyGILState_Release(gil);
+        }
+    );
 
     Py_RETURN_NONE;
 }
